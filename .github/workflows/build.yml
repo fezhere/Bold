@@ -1,0 +1,55 @@
+name: Build BOND Android APK & AAB
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Auto-unzip BOND_Project.zip
+        run: |
+          if [ -f "BOND_Project.zip" ]; then
+            echo "Extracting BOND_Project.zip..."
+            unzip -o BOND_Project.zip -d extracted_tmp
+            if [ -d "extracted_tmp/BOND_Project" ]; then
+              cp -r extracted_tmp/BOND_Project/* .
+            else
+              cp -r extracted_tmp/* .
+            fi
+            rm -rf extracted_tmp
+          fi
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle 8.6
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.6'
+
+      - name: Build Debug APK
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Build Release AAB
+        run: gradle bundleRelease --no-daemon --stacktrace
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: BOND-Debug-APK
+          path: app/build/outputs/apk/debug/*.apk
+
+      - name: Upload Release AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: BOND-Release-AAB
+          path: app/build/outputs/bundle/release/*.aab
