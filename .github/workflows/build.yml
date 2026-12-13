@@ -1,9 +1,9 @@
-name: Build BOND Android APK & AAB
+name: Build BOND Debug APK
 
 on:
+  workflow_dispatch:
   push:
     branches: [ main, master ]
-  workflow_dispatch:
 
 jobs:
   build:
@@ -12,17 +12,38 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Auto-unzip BOND_Project.zip
+      - name: Extract BOND project archive
         run: |
-          if [ -f "BOND_Project.zip" ]; then
-            echo "Extracting BOND_Project.zip..."
-            unzip -o BOND_Project.zip -d extracted_tmp
-            if [ -d "extracted_tmp/BOND_Project" ]; then
-              cp -r extracted_tmp/BOND_Project/* .
-            else
-              cp -r extracted_tmp/* .
+          set -e
+          ZIP_FILE=""
+          for candidate in BOND_Project_Fixed.zip BOND_Project.zip; do
+            if [ -f "$candidate" ]; then
+              ZIP_FILE="$candidate"
+              break
             fi
-            rm -rf extracted_tmp
+          done
+          if [ -z "$ZIP_FILE" ]; then
+            ZIP_FILE=$(ls *.zip 2>/dev/null | head -n 1 || true)
+          fi
+          if [ -z "$ZIP_FILE" ]; then
+            echo "Error: No project ZIP file found in repository root."
+            exit 1
+          fi
+
+          echo "Extracting $ZIP_FILE..."
+          rm -rf extracted_bond
+          mkdir -p extracted_bond
+          unzip -q -o "$ZIP_FILE" -d extracted_bond
+
+          if [ -d "extracted_bond/BOND_Project" ]; then
+            cp -rf extracted_bond/BOND_Project/. .
+          else
+            cp -rf extracted_bond/. .
+          fi
+          rm -rf extracted_bond
+
+          if [ -f "gradlew" ]; then
+            chmod +x gradlew
           fi
 
       - name: Set up JDK 17
@@ -31,25 +52,22 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Setup Gradle 8.6
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: '8.6'
 
       - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: |
+          if [ -f "./gradlew" ]; then
+            ./gradlew assembleDebug --no-daemon --stacktrace
+          else
+            gradle assembleDebug --no-daemon --stacktrace
+          fi
 
-      - name: Build Release AAB
-        run: gradle bundleRelease --no-daemon --stacktrace
-
-      - name: Upload Debug APK
+      - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: BOND-Debug-APK
           path: app/build/outputs/apk/debug/*.apk
-
-      - name: Upload Release AAB
-        uses: actions/upload-artifact@v4
-        with:
-          name: BOND-Release-AAB
-          path: app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
